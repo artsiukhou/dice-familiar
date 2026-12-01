@@ -1,0 +1,16 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Node (not used by the app, but keep stray installs out)
+node_modules/
+npm-debug.log*
+
+# Backups exported from the app contain people's characters
+dice-familiar-backup-*.json
+
+# Personal Claude Code settings (shared ones in .claude/settings.json are fine)
+.claude/settings.local.json

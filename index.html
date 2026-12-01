@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dice Familiar</title>
+  <meta name="theme-color" content="#5b3fa8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141218" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Dice Familiar">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app"></main>
+  <dialog id="sheet"></dialog>
+  <!-- Plain scripts (not modules) so the app also works when opened as a local file.
+       They share one global scope, so the order matters: each file only uses what loaded before it,
+       except inside functions that run later. -->
+  <script src="js/rules.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/formulas.js"></script>
+  <script src="js/rolling.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/sheet.js"></script>
+  <script src="js/router.js"></script>
+  <script src="js/views/home.js"></script>
+  <script src="js/views/character.js"></script>
+  <script src="js/views/edit-character.js"></script>
+  <script src="js/views/edit-attack.js"></script>
+  <script src="js/actions.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

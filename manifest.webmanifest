@@ -1,0 +1,12 @@
+{
+  "name": "Dice Familiar",
+  "short_name": "Dice Familiar",
+  "description": "Every roll your character makes, one tap away. With the maths shown.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#5b3fa8",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
