@@ -33,9 +33,10 @@ function stepsHtml(spec) {
     else if (spec.mode === 'disadvantage') steps.push('Roll <b>two d20s</b> and keep the <b>lower</b> one (disadvantage).');
     else steps.push('Roll <b>one d20</b>.');
   } else {
-    if (!spec.dice.length) steps.push('This attack has no damage dice. Edit the attack to add some.');
+    if (!spec.dice.length) steps.push('There are no dice to roll. Tap the pencil to add some.');
     for (const p of spec.dice) {
-      steps.push(`Roll <b>${diceCount(spec, p)}d${p.die}</b>${p.type ? ` for ${dmgChip(p.type)} damage` : ''}` +
+      const what = !p.type ? '' : p.type === HEALING ? ` for ${dmgChip(p.type)}` : ` for ${dmgChip(p.type)} damage`;
+      steps.push(`Roll <b>${diceCount(spec, p)}d${p.die}</b>${what}` +
         (spec.crit ? ' (dice doubled for a critical hit)' : '') + '.');
     }
   }
@@ -75,19 +76,19 @@ function resultHtml(spec, roll, optionsHtml = '') {
       else if (score.natural >= 10) notes.push(['good', 'Success.']);
       else notes.push(['bad', 'Failure.']);
     } else if (score.natural === 20) {
-      notes.push(['good', spec.attackId ? 'Natural 20: critical hit!' : 'Natural 20!']);
+      notes.push(['good', spec.rollId ? 'Natural 20: critical hit!' : 'Natural 20!']);
     } else if (score.natural === 1) {
-      notes.push(['bad', spec.attackId ? 'Natural 1: automatic miss.' : 'Natural 1.']);
+      notes.push(['bad', spec.rollId ? 'Natural 1: automatic miss.' : 'Natural 1.']);
     }
   } else {
     const diceSum = sum(roll.dice.map(d => d.value));
     if (spec.mods.length) math = [`${diceSum} <span class="why">(dice)</span>`, ...modsText].join(' ') + ` = ${score.total}`;
-    // Damage by type, when there are types.
+    // The total by damage type (or healing), when there are types.
     const parts = Object.entries(score.byType);
     if (parts.some(([t]) => t)) split = parts.map(([t, v]) => `${v} ${t ? dmgChip(t) : 'untyped'}`).join(' · ');
   }
 
-  const label = spec.kind === 'damage' ? 'damage' : spec.attackId ? 'to hit' : spec.death ? '' : 'total';
+  const label = spec.kind === 'damage' ? spec.resultLabel || 'total' : spec.rollId ? 'to hit' : spec.death ? '' : 'total';
   const halfLine = spec.onSave === 'half'
     ? `<p class="half">Targets that succeed on the save take <b>${Math.floor(score.total / 2)}</b> (half, rounded down).</p>`
     : '';
@@ -95,7 +96,7 @@ function resultHtml(spec, roll, optionsHtml = '') {
   // After an attack roll: hit or miss? A natural 1 always misses, so Hit is disabled then.
   // Same buttons every time, so the popup never changes size between rolls.
   let buttons = '';
-  if (spec.kind === 'd20' && spec.attackId && spec.hasDamage) {
+  if (spec.kind === 'd20' && spec.rollId && spec.hasDamage) {
     const nat1 = score.natural === 1;
     buttons = `<div class="hit-miss">
         <button class="primary" data-action="to-damage" data-crit="${score.natural === 20}" ${nat1 ? 'disabled' : ''}>
@@ -150,13 +151,13 @@ function renderSheet() {
   const optionsHtml = options.length ? `<div class="pills">${options.join('')}</div>` : '';
   const tellDM = spec.tellDM
     ? `<div class="tell-dm">Tell the DM: <b>${esc(spec.tellDM)}</b></div>` : '';
-  // Header icons: edit (attacks only) and close.
+  // Header icons: edit (saved rolls only) and close.
   const PENCIL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/>' +
     '<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
-  const editLink = spec.attackId && character
-    ? `<a class="icon-btn" href="#/c/${encodeURIComponent(character.id)}/attack/${encodeURIComponent(spec.attackId)}"
-        aria-label="Edit this attack" title="Edit this attack">${PENCIL}</a>`
+  const editLink = spec.rollId && character
+    ? `<a class="icon-btn" href="#/c/${encodeURIComponent(character.id)}/roll/${encodeURIComponent(spec.rollId)}"
+        aria-label="Edit this roll" title="Edit this roll">${PENCIL}</a>`
     : '';
 
   dialog.innerHTML = `<div class="sheet-body">

@@ -1,7 +1,8 @@
 'use strict';
 // Character screen: every roll as a button.
 // Abilities (each check with its save under it, like a paper sheet) always on top,
-// then two tabs: Combat and Skills. Wide screens show both panels side by side instead of tabs.
+// then two tabs: Rolls (combat basics and saved rolls) and Skills.
+// Wide screens show both panels side by side instead of tabs.
 
 const specTotal = spec => sign(sum(spec.mods.map(m => m.value)));
 
@@ -25,13 +26,13 @@ const PROF_MARK = {
 function characterView(c) {
   const cid = encodeURIComponent(c.id);
 
-  const combatTiles = [
+  const basicTiles = [
     rollTile('initiative', 'Initiative', specTotal(initiativeSpec(c))),
     c.spellAbility ? rollTile('spell', 'Spell attack', specTotal(spellAttackSpec(c))) : '',
     rollTile('death', 'Death save', 'd20'),
   ].join('');
 
-  const attacks = c.attacks.map(a => attackRowHtml(c, a)).join('');
+  const saved = c.rolls.map(r => rollRowHtml(c, r)).join('');
 
   // Row 1: ability tiles (tap = ability check). Row 2: the matching saving throw.
   const abilityCols = ABILITIES.map(a => {
@@ -72,19 +73,19 @@ function characterView(c) {
       ${PROF_MARK[1]} proficient save.${c.jackOfAllTrades ? ' Checks include Jack of All Trades.' : ''}</p>
 
     <div class="tabs" role="tablist" aria-label="Rolls">
-      ${[['combat', 'Combat'], ['skills', 'Skills']].map(([k, label]) => `
+      ${[['rolls', 'Rolls'], ['skills', 'Skills']].map(([k, label]) => `
         <button role="tab" id="tab-${k}" aria-controls="panel-${k}" aria-selected="${charTab === k}"
           class="${charTab === k ? 'on' : ''}" data-action="tab" data-tab="${k}">${label}</button>`).join('')}
     </div>
 
     <div class="char-grid" data-tab="${charTab}">
-      <div class="panel" id="panel-combat" role="tabpanel" aria-labelledby="tab-combat">
-        <h2 id="sec-combat">Combat</h2>
-        <div class="tiles">${combatTiles}</div>
-        <div class="list attacks">${attacks}
-          <a class="add-row" href="#/c/${cid}/attack/new">+ Add attack or spell</a>
+      <div class="panel" id="panel-rolls" role="tabpanel" aria-labelledby="tab-rolls">
+        <h2 id="sec-rolls">Rolls</h2>
+        <div class="tiles">${basicTiles}</div>
+        <div class="list saved-rolls">${saved}
+          <a class="add-row" href="#/c/${cid}/roll/new">+ Add a weapon, spell or other roll</a>
         </div>
-        ${c.attacks.length ? '<p class="muted small">Tap an attack to roll it. To change one, tap the pencil in its popup.</p>' : ''}
+        ${c.rolls.length ? '<p class="muted small">Tap one to roll it. To change it, tap the pencil in its popup.</p>' : ''}
       </div>
       <div class="panel" id="panel-skills" role="tabpanel" aria-labelledby="tab-skills">
         <h2 id="sec-skills">Skills</h2>

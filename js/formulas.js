@@ -2,10 +2,11 @@
 // Roll formulas: build a roll "spec" that says what to roll and why.
 
 // A roll "spec" describes what to roll and why, so we can explain it.
-// d20 spec:    { kind: 'd20', title, mods: [{label, value}], hint?, attackId?, death? }
+// d20 spec:    { kind: 'd20', title, mods: [{label, value}], hint?, death? }
 // damage spec: { kind: 'damage', title, dice: [{count, die, type}], mods, crit,
-//                canCrit?, attackId?, twoHanded?, versatileDie?, hint?, note?, tellDM?, onSave? }
-// Both may have badge: a short word for the kind of roll (Check, Save, Attack, Damage).
+//                canCrit?, rollId?, twoHanded?, versatileDie?, hint?, note?, tellDM?, onSave?, resultLabel? }
+// d20 specs for a saved roll's attack also have rollId and hasDamage.
+// Both may have badge: a short word for the kind of roll (Check, Save, Attack, Damage, Healing).
 // Each mod: { label (full, for the steps), short (a word or two, for the sum under the result), value }
 
 const abilityTerm = (c, key, note = '') =>
@@ -78,91 +79,101 @@ function deathSaveSpec() {
   };
 }
 
-function attackAbility(c, a) {
-  if (a.ability === 'finesse') return mod(c.abilities.dex) >= mod(c.abilities.str) ? 'dex' : 'str';
-  if (a.ability === 'spell') return c.spellAbility || 'int';
-  return AB[a.ability] ? a.ability : 'str';
+// ---------- Saved rolls (weapons, spells, heals, anything the player builds) ----------
+
+// Which ability a bonus entry means for this character ('spell' and 'finesse' depend on it).
+function resolveAbility(c, k) {
+  if (k === 'finesse') return mod(c.abilities.dex) >= mod(c.abilities.str) ? 'dex' : 'str';
+  if (k === 'spell') return c.spellAbility || 'int';
+  return k;
 }
 
-function abilityNote(c, a) {
-  if (a.ability === 'finesse') return ', finesse uses the higher of STR/DEX';
-  if (a.ability === 'spell') return c.spellAbility ? ', your spellcasting ability' : ', set a spellcasting ability in Edit';
+function abilityNote(c, k) {
+  if (k === 'finesse') return ', finesse uses the higher of STR/DEX';
+  if (k === 'spell') return c.spellAbility ? ', your spellcasting ability' : ', set a spellcasting ability in Edit';
   return '';
 }
 
-// A spell attack when the character has no spellcasting ability set: the numbers would be guesses.
-const missingSpellAbility = (c, a) => a.ability === 'spell' && !c.spellAbility;
-
-// Save DC for an attack that makes the target save: 8 + proficiency + the attack's ability.
-// For spells this is the spell save DC.
-const attackSaveDC = (c, a) => 8 + profBonus(c.level) + mod(c.abilities[attackAbility(c, a)]);
-
-function attackMods(c, a) {
-  const mods = [abilityTerm(c, attackAbility(c, a), abilityNote(c, a))];
-  if (a.proficient || a.ability === 'spell') mods.push(profTerm(c)); // spell attacks always add it
-  if (a.toHitBonus) mods.push({ label: 'Weapon / magic bonus', short: 'magic', value: a.toHitBonus });
+// The modifiers a bonus adds, each labelled so the popup can say what it is.
+function bonusMods(c, b) {
+  const mods = b.ab.map(k => abilityTerm(c, resolveAbility(c, k), abilityNote(c, k)));
+  if (b.prof) mods.push(profTerm(c));
+  if (b.level) mods.push({ label: 'Character level', short: 'level', value: c.level });
+  if (b.flat) mods.push({ label: 'Extra bonus (e.g. a magic weapon)', short: 'bonus', value: b.flat });
   return mods;
 }
 
-function damageMods(c, a) {
-  const mods = [];
-  if (a.addAbilityMod) mods.push(abilityTerm(c, attackAbility(c, a), abilityNote(c, a)));
-  if (a.damageBonus) {
-    mods.push({ label: a.damageBonusLabel || 'Weapon / magic bonus', short: a.damageBonusLabel ? 'bonus' : 'magic', value: a.damageBonus });
-  }
-  return mods;
+// The parts of a roll that are actually used (an unused to-hit bonus doesn't count).
+function usedBonuses(r) {
+  return [r.bonus, ...(r.hit === 'attack' ? [r.toHit] : [])];
 }
+
+// It uses the spellcasting ability, but the character has none: the numbers would be guesses.
+const missingSpellAbility = (c, r) => !c.spellAbility &&
+  (usedBonuses(r).some(b => b.ab.includes('spell')) || (r.hit === 'save' && r.save.dc === 'spell'));
+
+// Save DC: 8 + proficiency + the chosen ability (for spells, the spell save DC).
+const rollSaveDC = (c, r) => 8 + profBonus(c.level) + mod(c.abilities[resolveAbility(c, r.save.dc)]);
 
 // The dice actually rolled: cantrips grow with level, versatile weapons can use a bigger die.
-function attackDice(c, a, twoHanded = false) {
-  const times = a.cantrip ? cantripDice(c.level) : 1;
-  return a.damage.map((p, i) => ({
+function rollDice(c, r, twoHanded = false) {
+  const times = r.cantrip ? cantripDice(c.level) : 1;
+  return r.dice.map((p, i) => ({
     count: p.count * times,
-    die: twoHanded && i === 0 && a.versatileDie ? a.versatileDie : p.die,
+    die: twoHanded && i === 0 && r.versatileDie ? r.versatileDie : p.die,
     type: p.type,
   }));
 }
 
-// For an attack that makes the target save: what to say to the DM before rolling damage.
-function attackTellDM(c, a) {
-  if (a.hasAttackRoll || !a.save) return '';
-  const dc = missingSpellAbility(c, a) ? 'DC ? (set your spellcasting ability in Edit)' : `DC ${attackSaveDC(c, a)}`;
-  return `${dc} ${AB[a.save].name} saving throw`;
+// What the dice total is: hit points healed, damage, or just a number.
+// [what it is, badge, word under the total]
+function effectWords(r) {
+  const types = r.dice.map(p => p.type).filter(Boolean);
+  if (types.length && types.every(t => t === HEALING)) return ['healing', 'Healing', 'hit points'];
+  if (types.length || r.hit !== 'none') return ['damage', 'Damage', 'damage'];
+  return ['roll', 'Roll', 'total'];
 }
 
-// The rule for how it hits, in one sentence.
-function attackHowItHits(c, a) {
-  if (a.hasAttackRoll) return '';
-  if (a.save) {
+// For a roll that makes the target save: what to say to the DM before rolling.
+function rollTellDM(c, r) {
+  if (r.hit !== 'save') return '';
+  const dc = missingSpellAbility(c, r) ? 'DC ? (set your spellcasting ability in Edit)' : `DC ${rollSaveDC(c, r)}`;
+  return `${dc} ${AB[r.save.ability].name} saving throw`;
+}
+
+// The rule for how it works, in one sentence.
+function rollHowItWorks(r) {
+  if (r.hit === 'attack') return '';
+  if (r.hit === 'save') {
     return 'No attack roll: the targets make a saving throw. ' +
-      (a.onSave === 'half' ? 'Targets that succeed take half damage (round down).' : 'Targets that succeed take no damage.');
+      (r.save.onSave === 'half' ? 'Targets that succeed take half damage (round down).' : 'Targets that succeed take no damage.');
   }
-  return 'No attack roll and no saving throw: it just deals damage.';
+  const [what] = effectWords(r);
+  if (what === 'healing') return 'The creature regains this many hit points.';
+  if (what === 'damage') return 'No attack roll and no saving throw: it just deals damage.';
+  return '';
 }
 
-function attackSpec(c, a) {
+function toHitSpec(c, r) {
   return {
-    kind: 'd20', title: `${a.name || 'Attack'}: to hit`, badge: 'Attack', mods: attackMods(c, a), attackId: a.id,
-    hasDamage: a.damage.length > 0, note: a.note,
+    kind: 'd20', title: `${r.name || 'Attack'}: to hit`, badge: 'Attack', mods: bonusMods(c, r.toHit), rollId: r.id,
+    hasDamage: r.dice.length > 0, note: r.note,
     hint: 'If your total is equal to or higher than the target\'s Armor Class (AC), you hit.',
   };
 }
 
-function damageSpec(c, a, { crit = false, twoHanded = false } = {}) {
+function effectSpec(c, r, { crit = false, twoHanded = false } = {}) {
+  const [what, badge, resultLabel] = effectWords(r);
+  const canCrit = r.hit === 'attack';
   return {
-    kind: 'damage', title: `${a.name || 'Attack'}: damage`, badge: 'Damage',
-    tellDM: attackTellDM(c, a), onSave: a.save ? a.onSave : '',
-    canCrit: a.hasAttackRoll, crit: a.hasAttackRoll && crit,
-    attackId: a.id, versatileDie: a.versatileDie, twoHanded: !!(twoHanded && a.versatileDie),
-    dice: attackDice(c, a, twoHanded), mods: damageMods(c, a),
-    hint: attackHowItHits(c, a), note: a.note,
+    kind: 'damage', title: `${r.name || 'Roll'}: ${what}`, badge, resultLabel,
+    tellDM: rollTellDM(c, r), onSave: r.hit === 'save' ? r.save.onSave : '',
+    canCrit, crit: canCrit && crit,
+    rollId: r.id, versatileDie: r.versatileDie, twoHanded: !!(twoHanded && r.versatileDie),
+    dice: rollDice(c, r, twoHanded), mods: bonusMods(c, r.bonus),
+    hint: rollHowItWorks(r), note: r.note,
   };
 }
 
-function damageSummary(c, a) {
-  if (!a.damage.length) return 'no damage dice';
-  const flat = sum(damageMods(c, a).map(m => m.value));
-  return attackDice(c, a).map((p, i) =>
-    `${p.count}d${p.die}${i === 0 && flat ? ' ' + spaced(flat) : ''}${p.type ? ' ' + p.type : ''}`
-  ).join(' + ');
-}
+// The spec a tap on a saved roll opens: the attack roll first, if it has one.
+const savedRollSpec = (c, r) => (r.hit === 'attack' ? toHitSpec(c, r) : effectSpec(c, r));

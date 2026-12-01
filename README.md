@@ -1,7 +1,7 @@
 # Dice Familiar
 
 A phone-friendly dice roller for fifth-edition (2014 rules) tabletop players.
-Set your character up once, and every check, save, attack and damage roll is one tap away,
+Set your character up once, and every check, save, attack, spell and heal is one tap away,
 with the maths shown under the result.
 
 ## Features
@@ -9,18 +9,17 @@ with the maths shown under the result.
   Tap any die to reroll it.
 - **Your character:** abilities with their saves, skills (proficiency/expertise), spellcasting,
   Jack of All Trades, extra initiative bonus.
-- **Attacks and spells:** start from common SRD weapons and spells, or build your own: attack roll,
-  saving throw (shows the DC and half/no damage) or always hits; several damage dice and types,
-  magic bonuses, finesse, versatile, cantrips that scale with level.
+- **Saved rolls:** pick from about 50 common SRD weapons and spells, or build your own like
+  "1d8 slashing + STR" with an attack roll first, or "2d4 healing + WIS + proficiency".
+  Attack roll or target save (shows the DC and half damage) first, dice of any damage type or healing,
+  then tap to add any ability, proficiency, level or a number. Cantrips scale with level; versatile weapons too.
 - **Quick roll** for any other dice, from the character screen.
 - **Backups:** export/import a file (⚙ on the home screen). Data stays on the device.
+- All data lives in each browser's own storage, so a local copy and the online copy don't share them.
 
 ## Run it
 Open `index.html` in a browser. No install, no build.
 
-To use it on phones, publish it with GitHub Pages (**Settings → Pages → Deploy from branch: main, root**),
-then open the link and choose **Share → Add to Home Screen** (iPhone) or **Install app** (Android).
-Characters live in each browser's own storage, so a local copy and the online copy don't share them.
 
 ## Tests
 Node 22 or newer, nothing to install:
@@ -39,7 +38,7 @@ from `index.html`, sharing one global scope.
 | `js/rules.js`, `js/presets.js` | Rules data (abilities, skills, damage types) and the common weapons/spells |
 | `js/util.js`, `js/store.js` | Helpers and fair dice; saving on the device and cleaning up old or imported data |
 | `js/formulas.js`, `js/rolling.js` | What to roll for each roll and why; rolling and adding up |
-| `js/ui.js`, `js/sheet.js` | Shared HTML pieces; the roll popup |
+| `js/ui.js`, `js/sheet.js` | Shared HTML pieces (saved roll rows, damage chips); the roll popup |
 | `js/router.js`, `js/views/`, `js/actions.js`, `js/main.js` | Screens, navigation, buttons and forms, start-up |
 | `style.css` | All styling, light and dark |
 | `tests/` | Tests that run the real scripts in a fake browser |

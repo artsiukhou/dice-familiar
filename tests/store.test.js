@@ -39,24 +39,25 @@ test('ids become unique non-empty strings', () => {
   const ids = chars.map(c => c.id);
   assert.equal(new Set(ids).size, 3);
   assert.ok(ids.every(id => typeof id === 'string' && id));
-  const attackIds = chars[0].attacks.map(a => a.id);
-  assert.equal(attackIds.length, 3);
-  assert.equal(new Set(attackIds).size, 3);
+  const rollIds = chars[0].rolls.map(r => r.id);
+  assert.equal(rollIds.length, 3);
+  assert.equal(new Set(rollIds).size, 3);
   assert.ok(app.run(`getChar('5')`), 'a numeric id can still be opened');
 });
 
 test('numbers are kept in range', () => {
   const app = loadApp();
   const c = app.get(`normalizeCharacter({ level: 500, abilities: { str: 99, dex: -4, con: 'abc' },
-    initiativeBonus: 1000, attacks: [{ damage: [{ count: 1e8, die: 0, type: 'banana' }, { count: 0, die: 7 }],
-    toHitBonus: 999 }] })`);
+    initiativeBonus: 1000, rolls: [{ hit: 'attack', dice: [{ count: 1e8, die: 0, type: 'banana' }, { count: 0, die: 7 }],
+    toHit: { flat: 999, ab: ['str', 'nope', 'str'], prof: 'yes' }, save: { ability: 'luck', dc: 'luck', onSave: 'all' } }] })`);
   assert.equal(c.level, 20);
   assert.deepEqual([c.abilities.str, c.abilities.dex, c.abilities.con], [30, 1, 10]);
   assert.equal(c.initiativeBonus, 20);
-  const [p1, p2] = c.attacks[0].damage;
-  assert.deepEqual(p1, { count: 40, die: 6, type: '' });
-  assert.deepEqual(p2, { count: 1, die: 6, type: '' });
-  assert.equal(c.attacks[0].toHitBonus, 20);
+  const r = c.rolls[0];
+  assert.deepEqual(r.dice, [{ count: 40, die: 6, type: '' }, { count: 1, die: 6, type: '' }]);
+  assert.deepEqual(r.toHit, { ab: ['str'], prof: false, level: false, flat: 50 });
+  assert.deepEqual(r.save, { ability: 'dex', dc: 'spell', onSave: 'none' });
+  assert.equal(app.get(`normalizeRoll({ hit: 'fly' }).hit`), 'none');
 });
 
 test('skill levels only keep known skills at 1 or 2, numbers or strings', () => {
@@ -65,11 +66,42 @@ test('skill levels only keep known skills at 1 or 2, numbers or strings', () => 
   assert.deepEqual(c.skills, { stealth: 2, arcana: 1 });
 });
 
-test('an attack with no damage dice stays that way after a reload', () => {
-  const app = loadApp({ storage: saved({ characters: [{ id: 'c', attacks: [{ id: 'a', damage: [] }] }] }) });
-  assert.deepEqual(app.get(`getChar('c').attacks[0].damage`), []);
-  // Missing damage (very old data) still gets the default.
-  assert.equal(app.get(`normalizeAttack({}).damage.length`), 1);
+test('a roll with no dice stays that way after a reload', () => {
+  const app = loadApp({ storage: saved({ characters: [{ id: 'c', rolls: [{ id: 'a', hit: 'attack', dice: [] }] }] }) });
+  assert.deepEqual(app.get(`getChar('c').rolls[0].dice`), []);
+  // An old attack with no damage list (very old data) still gets the default.
+  assert.equal(app.get(`normalizeRoll({ hasAttackRoll: true }).dice.length`), 1);
+});
+
+test('attacks saved by older versions become saved rolls with the same numbers', () => {
+  const app = loadApp({ storage: saved({ characters: [{ id: 'c', level: 5, abilities: { str: 16, dex: 14, int: 18 },
+    spellAbility: 'int', attacks: [
+      { id: 'w', name: 'Magic rapier', ability: 'finesse', toHitBonus: 1, damageBonus: 1, versatileDie: 0,
+        damage: [{ count: 1, die: 8, type: 'piercing' }] },
+      { id: 'u', name: 'Club', ability: 'str', proficient: false, damage: [{ count: 1, die: 4, type: 'bludgeoning' }] },
+      { id: 'f', name: 'Fireball', hasAttackRoll: false, save: 'dex', onSave: 'half', ability: 'spell',
+        addAbilityMod: false, damage: [{ count: 8, die: 6, type: 'fire' }] },
+      { id: 'm', name: 'Missile', hasAttackRoll: false, ability: 'spell', addAbilityMod: false, damageBonus: 3,
+        damage: [{ count: 3, die: 4, type: 'force' }] },
+      { id: 'h', name: 'Cure', heal: true, ability: 'spell', damage: [{ count: 1, die: 8, type: 'slashing' }] },
+    ] }] }) });
+  const c = `getChar('c')`;
+  const r = id => `${c}.rolls.find(r => r.id === '${id}')`;
+  const total = spec => app.get(`${spec}.mods.reduce((s, m) => s + m.value, 0)`);
+  assert.equal(app.get(`${c}.attacks`), undefined, 'renamed to rolls');
+  // Finesse rapier +1 (finesse picks STR +3 over DEX +2): 3 + prof 3 + 1 to hit; 3 + 1 damage.
+  assert.equal(app.get(`${r('w')}.hit`), 'attack');
+  assert.equal(total(`toHitSpec(${c}, ${r('w')})`), 3 + 3 + 1);
+  assert.equal(total(`effectSpec(${c}, ${r('w')})`), 3 + 1);
+  assert.equal(total(`toHitSpec(${c}, ${r('u')})`), 3, 'not proficient: no prof');
+  assert.equal(app.get(`${r('f')}.hit`), 'save');
+  assert.equal(app.get(`rollSaveDC(${c}, ${r('f')})`), 8 + 3 + 4);
+  assert.equal(app.get(`${r('f')}.save.onSave`), 'half');
+  assert.equal(total(`effectSpec(${c}, ${r('f')})`), 0);
+  assert.equal(app.get(`${r('m')}.hit`), 'none');
+  assert.equal(total(`effectSpec(${c}, ${r('m')})`), 3);
+  assert.equal(app.get(`${r('h')}.dice[0].type`), 'healing');
+  assert.equal(total(`effectSpec(${c}, ${r('h')})`), 4, 'healing adds INT');
 });
 
 test('a failed save tells the player and reports failure', () => {

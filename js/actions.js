@@ -1,7 +1,7 @@
 'use strict';
 // Button actions and form events.
 
-// Roll keys look like "skill:stealth" or "attack:<id>". Ids may contain ':' themselves.
+// Roll keys look like "skill:stealth" or "saved:<id>". Ids may contain ':' themselves.
 function splitRollKey(key) {
   const i = key.indexOf(':');
   return i < 0 ? [key, ''] : [key.slice(0, i), key.slice(i + 1)];
@@ -21,10 +21,9 @@ const actions = {
       const skill = SKILLS.find(s => s.key === arg);
       if (skill) openSheet(skillSpec(c, skill), c);
     }
-    if (what === 'attack') {
-      const a = c.attacks.find(x => x.id === arg);
-      if (!a) return;
-      openSheet(a.hasAttackRoll ? attackSpec(c, a) : damageSpec(c, a), c);
+    if (what === 'saved') {
+      const r = c.rolls.find(x => x.id === arg);
+      if (r) openSheet(savedRollSpec(c, r), c);
     }
   },
   'close-sheet'() { dialog.close(); },
@@ -45,9 +44,9 @@ const actions = {
     renderSheet();
   },
   'two-handed'(el) {
-    const a = sheetAttack();
-    if (!a || !sheet.roll || sheet.spec.kind !== 'damage') return;
-    const spec = damageSpec(sheet.character, a, { crit: sheet.spec.crit, twoHanded: el.dataset.on === 'true' });
+    const r = sheetRoll();
+    if (!r || !sheet.roll || sheet.spec.kind !== 'damage') return;
+    const spec = effectSpec(sheet.character, r, { crit: sheet.spec.crit, twoHanded: el.dataset.on === 'true' });
     sheet.spec = spec;
     rerollPart(spec, sheet.roll, 0);
     renderSheet();
@@ -60,9 +59,9 @@ const actions = {
     renderSheet();
   },
   'to-damage'(el) {
-    const a = sheetAttack();
-    if (!a) return;
-    openSheet(damageSpec(sheet.character, a, { crit: el.dataset.crit === 'true' }), sheet.character);
+    const r = sheetRoll();
+    if (!r) return;
+    openSheet(effectSpec(sheet.character, r, { crit: el.dataset.crit === 'true' }), sheet.character);
   },
 
   // Every draft action checks the draft first: a quick second tap on Save
@@ -82,31 +81,42 @@ const actions = {
     draft = null;
     goTo('#/');
   },
+  // Roll editor.
   'add-part'() {
     if (!draft) return;
-    draft.damage.push({ count: 1, die: 6, type: '' });
+    // A new row is usually more of the same kind (e.g. a second damage type, or more healing).
+    draft.dice.push({ count: 1, die: 6, type: draft.dice[0]?.type === HEALING ? HEALING : '' });
     render();
   },
   'remove-part'(el) {
     if (!draft) return;
-    draft.damage.splice(toInt(el.dataset.index), 1);
+    draft.dice.splice(toInt(el.dataset.index), 1);
     render();
   },
-  'save-attack'() {
+  // Tap a bonus chip (STR, prof, level...) to add it to a roll; tap again to take it off.
+  term(el) {
+    const b = draft?.[el.dataset.target];
+    const t = el.dataset.term;
+    if (!b) return;
+    if (t === 'prof' || t === 'level') b[t] = !b[t];
+    else if (BONUS_ABILITIES.includes(t)) b.ab = b.ab.includes(t) ? b.ab.filter(k => k !== t) : [...b.ab, t];
+    render();
+  },
+  'save-roll'() {
     const c = currentChar();
     if (!draft || !c) return;
-    const a = normalizeAttack({ ...draft, name: draft.name.trim() });
+    const r = normalizeRoll({ ...draft, name: draft.name.trim() });
     draft = null;
-    const i = c.attacks.findIndex(x => x.id === a.id);
-    if (i >= 0) c.attacks[i] = a; else c.attacks.push(a);
+    const i = c.rolls.findIndex(x => x.id === r.id);
+    if (i >= 0) c.rolls[i] = r; else c.rolls.push(r);
     upsertChar(c);
     goTo(`#/c/${encodeURIComponent(c.id)}`);
   },
-  'delete-attack'() {
+  'delete-roll'() {
     const c = currentChar();
     if (!draft || !c) return;
-    if (!confirm(`Delete ${draft.name || 'this attack'}?`)) return;
-    c.attacks = c.attacks.filter(a => a.id !== draft.id);
+    if (!confirm(`Delete ${draft.name || 'this roll'}?`)) return;
+    c.rolls = c.rolls.filter(r => r.id !== draft.id);
     draft = null;
     upsertChar(c);
     goTo(`#/c/${encodeURIComponent(c.id)}`);
@@ -132,7 +142,7 @@ const actions = {
     openSheet({ kind: 'damage', title: 'Quick roll', dice, mods, crit: false });
   },
   tab(el) {
-    charTab = el.dataset.tab === 'skills' ? 'skills' : 'combat';
+    charTab = el.dataset.tab === 'skills' ? 'skills' : 'rolls';
     render();
   },
   'quick-d20'() {
@@ -162,8 +172,9 @@ const actions = {
   },
 };
 
-function sheetAttack() {
-  return sheet?.character?.attacks.find(x => x.id === sheet.spec.attackId) || null;
+// The saved roll the popup is showing, if any.
+function sheetRoll() {
+  return sheet?.character?.rolls.find(x => x.id === sheet.spec.rollId) || null;
 }
 
 document.addEventListener('click', e => {
@@ -185,13 +196,9 @@ function syncDraft(e) {
     draft.saves = draft.saves.filter(k => k !== key);
     if (el.checked) draft.saves.push(key);
   } else if ('hit' in el.dataset) {
-    // "How does it hit?": attack roll, target saves, or always hits.
-    if (!el.checked) return;
-    const kind = el.value;
-    if (kind === hitKind(draft)) return;
-    draft.hasAttackRoll = kind === 'roll';
-    draft.save = kind === 'save' ? (draft.save || 'dex') : '';
-    draft.addAbilityMod = usualAddMod(draft);
+    // "First": attack roll, the target saves, or nothing.
+    if (!el.checked || el.value === draft.hit) return;
+    draft.hit = el.value;
     return render();
   } else if (el.dataset.skill) {
     if (el.type === 'radio' && !el.checked) return;
@@ -205,15 +212,13 @@ function syncDraft(e) {
     if (getPath(draft, el.dataset.path) === value) return; // already handled by the other event
     setPath(draft, el.dataset.path, value);
 
-    // Switching to or from a spell changes the usual "add modifier to damage" setting.
-    if (el.dataset.path === 'ability' && draft.addAbilityMod !== undefined) draft.addAbilityMod = usualAddMod(draft);
     // Some fields show or hide other parts of the form.
     if ('rerender' in el.dataset) return render();
 
-    // Keep the attack preview up to date without redrawing the form (that would lose focus while typing).
-    const preview = document.getElementById('attack-preview');
+    // Keep the preview up to date without redrawing the form (that would lose focus while typing).
+    const preview = document.getElementById('roll-preview');
     const c = currentChar();
-    if (preview && c && draft.damage) preview.innerHTML = attackPreviewHtml(c, draft);
+    if (preview && c && draft.dice) preview.innerHTML = rollPreviewHtml(c, draft);
 
     // Update the little modifier shown next to ability scores.
     const m = el.dataset.path.match(/^abilities\.(\w+)$/);
@@ -242,18 +247,18 @@ function setPath(obj, path, value) {
   obj[last] = value;
 }
 
-// Pick a common weapon or spell on the new attack screen.
+// Pick a common weapon or spell on the new roll screen.
 document.addEventListener('change', e => {
   if (e.target.id !== 'preset' || !draft) return;
   const previous = pickedPreset === null ? null : PRESETS[pickedPreset];
   const i = e.target.value === '' ? null : toInt(e.target.value);
   pickedPreset = i;
   if (i !== null) {
-    draft = { ...draft, ...attackFromPreset(PRESETS[i]) };
+    draft = { ...draft, ...normalizeRoll(rollFromPreset(PRESETS[i])), id: draft.id };
   } else {
     // Back to custom: start over, but keep a name the player typed themselves.
     const name = previous && draft.name === previous.name ? '' : draft.name;
-    draft = { ...newAttack(), id: draft.id, name };
+    draft = { ...newRoll(), id: draft.id, name };
   }
   render();
 });

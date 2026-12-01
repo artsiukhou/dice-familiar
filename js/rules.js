@@ -39,10 +39,14 @@ const DAMAGE_TYPES = [
   'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder',
 ];
 
-// An emoji for each damage type. Always shown next to the word, never instead of it.
+// An emoji for each damage type (and healing). Always shown next to the word, never instead of it.
 // Colours are in style.css (.dmg-<type>); the three weapon types share one calm grey.
 const DAMAGE_EMOJI = {
   acid: '🧪', bludgeoning: '🔨', cold: '❄\uFE0F', fire: '🔥', force: '✨', lightning: '⚡\uFE0F',
   necrotic: '🥀', piercing: '🏹', poison: '☠\uFE0F', psychic: '🧠', radiant: '☀\uFE0F', slashing: '🪓',
-  thunder: '💥',
+  thunder: '💥', healing: '💚',
 };
+
+// What a row of dice is for: a damage type, healing, or nothing ('').
+const HEALING = 'healing';
+const DICE_KINDS = [...DAMAGE_TYPES, HEALING];

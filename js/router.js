@@ -4,9 +4,9 @@
 const app = document.getElementById('app');
 let draft = null;      // unsaved copy of whatever is being edited
 let draftKey = null;   // which screen the draft belongs to
-let pickedPreset = null; // preset chosen on the new attack screen
-let moreOpen = false;    // "More options" opened on the attack editor
-let charTab = 'combat';  // character screen tab: 'combat' or 'skills' (kept while the app is open)
+let pickedPreset = null; // preset chosen on the new roll screen
+let moreOpen = false;    // "More options" opened in the roll editor
+let charTab = 'rolls';   // character screen tab: 'rolls' or 'skills' (kept while the app is open)
 const quick = { pool: {}, bonus: 0 };
 
 function parseRoute() {
@@ -28,7 +28,7 @@ function render() {
   else if (r[0] === 'c' && getChar(r[1])) {
     const c = getChar(r[1]);
     if (r[2] === 'edit') html = editView(c);
-    else if (r[2] === 'attack') html = attackEditView(c, r[3]);
+    else if (r[2] === 'roll') html = rollEditView(c, r[3]);
     else if (r[2] === 'quick') html = quickRollView(c);
     else html = characterView(c);
   } else html = homeView();

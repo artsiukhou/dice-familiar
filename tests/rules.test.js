@@ -37,83 +37,106 @@ test('extra initiative bonus', () => {
 
 test('cantrip dice grow with level when rolled, not when saved', () => {
   for (const [level, dice] of [[1, 1], [4, 1], [5, 2], [10, 2], [11, 3], [16, 3], [17, 4], [20, 4]]) {
-    const spec = app.get(`damageSpec(normalizeCharacter({ level: ${level}, spellAbility: 'int' }),
-      normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === 'Fire Bolt'))))`);
+    const spec = app.get(`effectSpec(normalizeCharacter({ level: ${level}, spellAbility: 'int' }),
+      normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Fire Bolt'))))`);
     assert.deepEqual(spec.dice, [{ count: dice, die: 10, type: 'fire' }], `level ${level}`);
   }
 });
 
 test('versatile weapon uses the bigger die only in two hands', () => {
-  const longsword = `normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === 'Longsword')))`;
-  assert.equal(app.get(`damageSpec(${char()}, ${longsword}).dice[0].die`), 8);
-  assert.equal(app.get(`damageSpec(${char()}, ${longsword}, { twoHanded: true }).dice[0].die`), 10);
-  const dagger = `normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === 'Dagger')))`;
-  assert.equal(app.get(`damageSpec(${char()}, ${dagger}, { twoHanded: true }).dice[0].die`), 4);
+  const longsword = `normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Longsword')))`;
+  assert.equal(app.get(`effectSpec(${char()}, ${longsword}).dice[0].die`), 8);
+  assert.equal(app.get(`effectSpec(${char()}, ${longsword}, { twoHanded: true }).dice[0].die`), 10);
+  const dagger = `normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Dagger')))`;
+  assert.equal(app.get(`effectSpec(${char()}, ${dagger}, { twoHanded: true }).dice[0].die`), 4);
 });
 
 test('only attacks with an attack roll can crit', () => {
   for (const name of ['Fireball', 'Sacred Flame', 'Magic Missile']) {
-    const spec = app.get(`damageSpec(${char()}, normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === '${name}'))), { crit: true })`);
+    const spec = app.get(`effectSpec(${char()}, normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === '${name}'))), { crit: true })`);
     assert.equal(spec.canCrit, false, name);
     assert.equal(spec.crit, false, name);
   }
-  const bolt = app.get(`damageSpec(${char()}, normalizeAttack(attackFromPreset(PRESETS[7])), { crit: true })`);
+  const bolt = app.get(`effectSpec(${char()}, normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Fire Bolt'))), { crit: true })`);
   assert.equal(bolt.canCrit, true);
   assert.equal(bolt.crit, true);
 });
 
 test('save spells tell the player the DC and what a success does', () => {
   // Spell save DC: 8 + 3 (proficiency at level 5) + 4 (INT 18) = 15
-  const fireball = app.get(`damageSpec(${char()}, normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === 'Fireball'))))`);
+  const fireball = app.get(`effectSpec(${char()}, normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Fireball'))))`);
   assert.equal(fireball.tellDM, 'DC 15 Dexterity saving throw');
   assert.equal(fireball.onSave, 'half');
   assert.match(fireball.hint, /half damage/);
-  const flame = app.get(`damageSpec(${char()}, normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === 'Sacred Flame'))))`);
+  const flame = app.get(`effectSpec(${char()}, normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Sacred Flame'))))`);
   assert.match(flame.hint, /no damage/);
-  const missile = app.get(`damageSpec(${char()}, normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === 'Magic Missile'))))`);
+  const missile = app.get(`effectSpec(${char()}, normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Magic Missile'))))`);
   assert.match(missile.hint, /no saving throw/);
-  assert.equal(missile.mods[0].label, '+1 for each of the 3 darts');
+  assert.deepEqual(missile.mods.map(m => m.value), [3], 'the +1 of each of the 3 darts');
 });
 
 test('a spell without a spellcasting ability is flagged, not silently guessed', () => {
   const noCaster = `normalizeCharacter({ level: 1 })`;
-  const bolt = `normalizeAttack(attackFromPreset(PRESETS[7]))`;
+  const bolt = `normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Fire Bolt')))`;
   assert.equal(app.run(`missingSpellAbility(${noCaster}, ${bolt})`), true);
   assert.equal(app.run(`missingSpellAbility(${char()}, ${bolt})`), false);
-  const fireball = `normalizeAttack(attackFromPreset(PRESETS.find(p => p.name === 'Fireball')))`;
-  assert.match(app.get(`damageSpec(${noCaster}, ${fireball}).tellDM`), /set your spellcasting ability/);
+  const fireball = `normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Fireball')))`;
+  assert.match(app.get(`effectSpec(${noCaster}, ${fireball}).tellDM`), /set your spellcasting ability/);
 });
 
-test('every preset is a valid attack and matches its kind', () => {
+test('every preset is a valid saved roll and matches its kind', () => {
   const presets = app.get('PRESETS');
   for (const [i, p] of presets.entries()) {
-    const raw = app.get(`attackFromPreset(PRESETS[${i}])`);
-    const clean = app.get(`normalizeAttack(attackFromPreset(PRESETS[${i}]))`);
-    delete clean.id;
-    assert.deepEqual(clean, { ...raw }, `${p.name} survives normalizing unchanged`);
-    assert.equal(clean.hasAttackRoll, !p.save && !p.autoHit, p.name);
-    assert.equal(clean.addAbilityMod, !p.spell, `${p.name}: spells don't add the modifier to damage`);
+    const raw = app.get(`rollFromPreset(PRESETS[${i}])`);
+    const clean = app.get(`normalizeRoll(rollFromPreset(PRESETS[${i}]))`);
+    // Normalizing only fills in defaults: everything the preset sets survives.
+    assert.equal(clean.name, raw.name);
+    assert.equal(clean.hit, raw.hit, p.name);
+    assert.deepEqual(clean.dice, raw.dice, `${p.name}: dice`);
+    assert.deepEqual(clean.bonus.ab, raw.bonus.ab, `${p.name}: bonus`);
+    assert.equal(clean.hit, p.save ? 'save' : p.hit || 'attack', p.name);
+    const ab = p.spell ? 'spell' : p.ability;
+    assert.ok(['str', 'dex', 'finesse', 'spell'].includes(ab), `${p.name}: ability ${ab}`);
+    assert.deepEqual(clean.bonus.ab, (p.addMod ?? !p.spell) ? [ab] : [], `${p.name}: only weapons and healing add the modifier`);
+    if (clean.hit === 'attack') assert.deepEqual(clean.toHit, { ab: [ab], prof: true, level: false, flat: 0 }, p.name);
+    assert.ok(app.get('PRESET_GROUPS').includes(p.group), `${p.name}: known group`);
+    for (const d of p.damage) {
+      assert.ok(app.get('DIE_SIZES').includes(d[1]), `${p.name}: d${d[1]} is a die size`);
+      assert.ok(app.get('DICE_KINDS').includes(d[2]), `${p.name}: damage type ${d[2]}`);
+    }
   }
+  const names = presets.map(p => p.name);
+  assert.equal(new Set(names).size, names.length, 'no duplicate names');
 });
 
-test('custom attacks: "damage only" with the default STR does not add STR', () => {
-  const app2 = loadApp();
-  app2.run(`store.characters.push(${char().replace('normalizeCharacter({', "normalizeCharacter({ id: 'c',")})`);
-  app2.go('#/c/c/attack/new');
-  assert.equal(app2.get('draft.addAbilityMod'), true);
-  // "How does it hit?" → Target saves
-  const radio = { dataset: { hit: '' }, type: 'radio', checked: true, value: 'save' };
-  app2.fire('input', radio);
-  app2.fire('change', radio);
-  assert.equal(app2.get('draft.addAbilityMod'), false);
-  assert.equal(app2.get('draft.hasAttackRoll'), false);
-  assert.equal(app2.get('draft.save'), 'dex');
-  assert.match(app2.html(), /Target saves with/);
-  // → Always hits
-  app2.fire('change', { ...radio, value: 'auto' });
-  assert.equal(app2.get('draft.save'), '');
-  // → back to Attack roll with a weapon ability: the modifier comes back
-  app2.fire('change', { ...radio, value: 'roll' });
-  assert.equal(app2.get('draft.hasAttackRoll'), true);
-  assert.equal(app2.get('draft.addAbilityMod'), true);
+test('healing spells: no attack roll, no save, no crit, add the spellcasting modifier', () => {
+  const c = `normalizeCharacter({ level: 5, abilities: { wis: 16 }, spellAbility: 'wis' })`;
+  const cure = `normalizeRoll(rollFromPreset(PRESETS.find(p => p.name === 'Cure Wounds')))`;
+  const spec = app.get(`effectSpec(${c}, ${cure}, { crit: true })`);
+  assert.equal(spec.badge, 'Healing');
+  assert.equal(spec.resultLabel, 'hit points');
+  assert.equal(spec.crit, false);
+  assert.equal(spec.canCrit, false);
+  assert.equal(spec.tellDM, '');
+  assert.deepEqual(spec.mods.map(m => [m.short, m.value]), [['WIS', 3]]);
+  assert.deepEqual(app.get(`rollValue(${c}, ${cure})`), ['heal', 'hit points']);
+});
+
+test('bonus chips: any ability, proficiency, level and a number, each labelled', () => {
+  const c = `normalizeCharacter({ level: 7, abilities: { wis: 16, str: 8 }, spellAbility: 'wis' })`;
+  const r = `normalizeRoll({ hit: 'none', dice: [{ count: 2, die: 4, type: 'healing' }],
+    bonus: { ab: ['wis'], prof: true, level: true, flat: 2 } })`;
+  const spec = app.get(`effectSpec(${c}, ${r})`);
+  assert.deepEqual(spec.mods.map(m => [m.short, m.value]), [['WIS', 3], ['prof', 3], ['level', 7], ['bonus', 2]]);
+  assert.equal(spec.title, 'Roll: healing');
+  // A negative modifier stays negative (STR 8).
+  assert.deepEqual(app.get(`bonusMods(${c}, { ab: ['str'], prof: false, level: false, flat: 0 })`).map(m => m.value), [-1]);
+});
+
+test('what a roll is called follows its dice: healing, damage, or just a total', () => {
+  const words = r => app.get(`effectWords(normalizeRoll(${JSON.stringify(r)}))`);
+  assert.deepEqual(words({ hit: 'none', dice: [{ count: 1, die: 4, type: 'healing' }] }), ['healing', 'Healing', 'hit points']);
+  assert.deepEqual(words({ hit: 'none', dice: [{ count: 1, die: 4, type: 'fire' }] }), ['damage', 'Damage', 'damage']);
+  assert.deepEqual(words({ hit: 'attack', dice: [{ count: 1, die: 4, type: '' }] }), ['damage', 'Damage', 'damage']);
+  assert.deepEqual(words({ hit: 'none', dice: [{ count: 1, die: 4, type: '' }] }), ['roll', 'Roll', 'total']);
 });

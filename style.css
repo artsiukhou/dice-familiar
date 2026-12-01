@@ -105,9 +105,9 @@ button.big { width: 100%; padding: 14px; font-size: 1.1rem; }
 .add-row { display: block; padding: 12px 14px; text-align: center; text-decoration: none; font-weight: 600; }
 
 /* Attack rows: name and damage on the left, the number to say and what it means on the right */
-.roll-row.attack { align-items: center; gap: 12px; }
-.roll-row.attack .value { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
-.roll-row.attack .value small { font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.roll-row.saved { align-items: center; gap: 12px; }
+.roll-row.saved .value { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.roll-row.saved .value small { font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px;
   font-size: .7rem; font-weight: 600; color: var(--muted); vertical-align: middle; }
 .dmg-part { white-space: nowrap; }
@@ -121,11 +121,13 @@ button.big { width: 100%; padding: 14px; font-size: 1.1rem; }
 .dmg-lightning { --dt: #8a6200; } .dmg-necrotic { --dt: #4f5b2a; } .dmg-poison { --dt: #1d6e4c; }
 .dmg-psychic { --dt: #7a3bbf; } .dmg-radiant { --dt: #9a5b00; } .dmg-thunder { --dt: #3d4fb8; }
 .dmg-bludgeoning, .dmg-piercing, .dmg-slashing { --dt: #5c5866; }
+.dmg-healing { --dt: #1c7a2e; }
 @media (prefers-color-scheme: dark) {
   .dmg-acid { --dt: #a6e06a; } .dmg-cold { --dt: #7cc6f5; } .dmg-fire { --dt: #ff9a5c; } .dmg-force { --dt: #f08ad0; }
   .dmg-lightning { --dt: #f5cf4a; } .dmg-necrotic { --dt: #b9c58a; } .dmg-poison { --dt: #6fd6a6; }
   .dmg-psychic { --dt: #c9a6ff; } .dmg-radiant { --dt: #ffd27a; } .dmg-thunder { --dt: #a3b1ff; }
   .dmg-bludgeoning, .dmg-piercing, .dmg-slashing { --dt: #bdb8c7; }
+  .dmg-healing { --dt: #7fdc8f; }
 }
 
 .card-link { display: flex; justify-content: space-between; padding: 14px; text-decoration: none; color: var(--text); }
@@ -143,7 +145,7 @@ button.big { width: 100%; padding: 14px; font-size: 1.1rem; }
 @media (max-width: 899px) {
   .char-grid .panel > h2 { display: none; } /* the tab already says what this is */
   .char-grid .panel { margin-top: 12px; }
-  .char-grid[data-tab="combat"] #panel-skills, .char-grid[data-tab="skills"] #panel-combat { display: none; }
+  .char-grid[data-tab="rolls"] #panel-skills, .char-grid[data-tab="skills"] #panel-rolls { display: none; }
 }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .tile { flex-direction: column; gap: 0; padding: 10px 4px; }
@@ -318,3 +320,14 @@ details.howto > summary { cursor: pointer; font-weight: 600; }
 .note { font-weight: 600; margin: 6px 0; min-height: 1.45em; }
 .note.good { color: var(--good); }
 .note.bad { color: var(--bad); }
+
+/* Roll editor: tap-to-add bonus chips (STR, Proficiency, Level...), each with its value. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.chip { min-height: 38px; padding: 4px 10px; border-radius: 999px; font-size: .9rem; gap: 6px;
+  background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.chip small { font-variant-numeric: tabular-nums; }
+.chip.on { color: var(--accent); border: 1.5px solid var(--accent); font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+.flat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.flat-row label { margin: 0; }
+.flat-row input { width: 80px; }

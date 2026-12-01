@@ -48,15 +48,18 @@ function newCharacter() {
   return normalizeCharacter({ id: uid(), name: '' });
 }
 
-function newAttack() {
-  return normalizeAttack({ id: uid() });
+// A new custom roll: no first step, one plain die, nothing added. The player builds it up.
+function newRoll() {
+  return normalizeRoll({ id: uid(), hit: 'none', dice: [{ count: 1, die: 6, type: '' }] });
 }
 
 // ---------- Clean-up ----------
 // Fill in anything missing and fix anything out of range,
 // so old, hand-edited or imported data never breaks the app.
 
-const ATTACK_ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'finesse', 'spell'];
+// Abilities a bonus can use: the six, plus the spellcasting ability and
+// "finesse" (the higher of STR and DEX), which depend on the character.
+const BONUS_ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'spell', 'finesse'];
 const MAX_DICE = 40;
 
 // Ids are strings, never empty, and unique within the list.
@@ -92,41 +95,77 @@ function normalizeCharacter(c) {
     spellAbility: AB[c.spellAbility] ? c.spellAbility : '',
     jackOfAllTrades: c.jackOfAllTrades === true,
     initiativeBonus: clamp(toInt(c.initiativeBonus), -20, 20),
-    attacks: Array.isArray(c.attacks) ? uniqueIds(c.attacks.filter(isObject).map(normalizeAttack)) : [],
+    // Saved rolls (weapons, spells, heals...). Older versions called them attacks.
+    rolls: uniqueIds((Array.isArray(c.rolls) ? c.rolls : Array.isArray(c.attacks) ? c.attacks : [])
+      .filter(isObject).map(normalizeRoll)),
   };
 }
 
-function normalizeDamagePart(p) {
+function normalizeDice(p) {
   const die = toInt(p.die, 6);
   return {
     count: clamp(toInt(p.count, 1), 1, MAX_DICE),
     die: DIE_SIZES.includes(die) ? die : 6,
-    type: DAMAGE_TYPES.includes(p.type) ? p.type : '',
+    type: DICE_KINDS.includes(p.type) ? p.type : '',
   };
 }
 
-function normalizeAttack(a) {
-  if (!isObject(a)) a = {};
-  const versatileDie = toInt(a.versatileDie);
+// What gets added to a roll: abilities, proficiency bonus, character level, a fixed number.
+function normalizeBonus(b) {
+  if (!isObject(b)) b = {};
+  const ab = Array.isArray(b.ab) ? b.ab : [];
   return {
-    id: a.id == null ? '' : String(a.id),
-    name: String(a.name ?? ''),
-    hasAttackRoll: a.hasAttackRoll !== false,
-    save: AB[a.save] ? a.save : '',
-    onSave: a.onSave === 'half' ? 'half' : 'none',
-    ability: ATTACK_ABILITIES.includes(a.ability) ? a.ability : 'str',
-    proficient: a.proficient !== false,
-    toHitBonus: clamp(toInt(a.toHitBonus), -20, 20),
-    addAbilityMod: a.addAbilityMod !== false,
-    damageBonus: clamp(toInt(a.damageBonus), -50, 50),
-    damageBonusLabel: String(a.damageBonusLabel ?? ''),
-    cantrip: a.cantrip === true,
-    versatileDie: DIE_SIZES.includes(versatileDie) ? versatileDie : 0,
-    note: String(a.note ?? ''),
+    ab: BONUS_ABILITIES.filter(k => ab.includes(k)),
+    prof: b.prof === true,
+    level: b.level === true,
+    flat: clamp(toInt(b.flat), -50, 50),
+  };
+}
+
+// A saved roll:
+//   hit      what happens first: 'attack' (d20 + toHit), 'save' (the target saves) or 'none'
+//   toHit    bonus added to the d20 for an attack roll
+//   save     { ability the target saves with, dc: ability the DC uses (8 + prof + its modifier), onSave }
+//   dice     [{ count, die, type }]: type is a damage type, 'healing' or ''
+//   bonus    added to the dice total
+//   cantrip  dice grow at levels 5, 11, 17; versatileDie: first row's die in two hands (0 = not versatile)
+function normalizeRoll(r) {
+  if (!isObject(r)) r = {};
+  if (!('hit' in r) && ('hasAttackRoll' in r || 'damage' in r)) r = rollFromOldAttack(r);
+  const versatileDie = toInt(r.versatileDie);
+  const save = isObject(r.save) ? r.save : {};
+  return {
+    id: r.id == null ? '' : String(r.id),
+    name: String(r.name ?? ''),
+    hit: ['attack', 'save', 'none'].includes(r.hit) ? r.hit : 'none',
+    toHit: normalizeBonus(r.toHit),
+    save: {
+      ability: AB[save.ability] ? save.ability : 'dex',
+      dc: BONUS_ABILITIES.includes(save.dc) ? save.dc : 'spell',
+      onSave: save.onSave === 'half' ? 'half' : 'none',
+    },
     // An empty list is allowed (an attack that only rolls to hit).
-    damage: Array.isArray(a.damage)
-      ? a.damage.filter(isObject).map(normalizeDamagePart)
-      : [{ count: 1, die: 8, type: 'slashing' }],
+    dice: Array.isArray(r.dice) ? r.dice.filter(isObject).map(normalizeDice) : [],
+    bonus: normalizeBonus(r.bonus),
+    cantrip: r.cantrip === true,
+    versatileDie: DIE_SIZES.includes(versatileDie) ? versatileDie : 0,
+    note: String(r.note ?? ''),
+  };
+}
+
+// Backups and saved data from before saved rolls: one attack with fixed fields.
+function rollFromOldAttack(a) {
+  const ability = BONUS_ABILITIES.includes(a.ability) ? a.ability : 'str';
+  const heal = a.heal === true;
+  return {
+    id: a.id, name: a.name, note: a.note, cantrip: a.cantrip, versatileDie: a.versatileDie,
+    hit: heal ? 'none' : a.hasAttackRoll !== false ? 'attack' : AB[a.save] ? 'save' : 'none',
+    // Spell attacks always added proficiency.
+    toHit: { ab: [ability], prof: a.proficient !== false || ability === 'spell', flat: a.toHitBonus },
+    save: { ability: a.save, dc: ability, onSave: a.onSave },
+    dice: (Array.isArray(a.damage) ? a.damage : [{ count: 1, die: 8, type: 'slashing' }])
+      .map(p => (isObject(p) && heal ? { ...p, type: HEALING } : p)),
+    bonus: { ab: a.addAbilityMod !== false ? [ability] : [], flat: a.damageBonus },
   };
 }
 
