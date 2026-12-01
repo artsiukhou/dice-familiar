@@ -470,3 +470,32 @@ test('build a roll from scratch: dice, what they are for, and tap-to-add bonuses
   assert.deepEqual(app.get('draft.toHit.ab'), ['dex']);
   assert.deepEqual(app.get('draft.bonus.ab'), []);
 });
+
+test('example characters: shown to a new player, each adds a working copy with valid rolls', () => {
+  const app = loadApp();
+  app.go('#/');
+  assert.match(app.html(), /Try an example/);
+  const n = app.get('SAMPLES.length');
+  for (let i = 0; i < n; i++) {
+    app.click('add-sample', { index: String(i) });
+    const c = app.get(`store.characters.at(-1)`);
+    const sample = app.get(`SAMPLES[${i}]`);
+    assert.equal(c.name, sample.name);
+    assert.equal(c.rolls.length, sample.rolls.length, `${c.name}: every preset name was found`);
+    assert.ok(c.rolls.every(r => r.name && (r.dice.length || r.hit === 'attack')), `${c.name}: rolls are complete`);
+    assert.equal(app.get('location.hash'), `#/c/${c.id}`, 'opens the new character');
+    app.go(`#/c/${c.id}`);
+    for (const r of c.rolls) {
+      app.click('roll', { roll: `saved:${r.id}` });
+      assert.match(app.sheetHtml(), /class="total"/, `${c.name}: ${r.name} rolls`);
+      assert.doesNotMatch(app.sheetHtml(), /DC \?|NaN|undefined/, `${c.name}: ${r.name} has real numbers`);
+      app.click('close-sheet');
+    }
+  }
+  // Adding one again makes a separate copy, so editing it never changes the other.
+  app.click('add-sample', { index: '0' });
+  const ids = app.get('store.characters.map(c => c.id)');
+  assert.equal(new Set(ids).size, n + 1);
+  app.go('#/');
+  assert.match(app.html(), /<summary>Add an example character<\/summary>/, 'folded away once there are characters');
+});

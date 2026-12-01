@@ -122,6 +122,14 @@ const actions = {
     goTo(`#/c/${encodeURIComponent(c.id)}`);
   },
 
+  // Add a copy of an example character and open it.
+  'add-sample'(el) {
+    if (!SAMPLES[toInt(el.dataset.index)]) return;
+    const c = sampleCharacter(toInt(el.dataset.index));
+    upsertChar(c);
+    goTo(`#/c/${encodeURIComponent(c.id)}`);
+  },
+
   'add-die'(el) {
     const s = el.dataset.die;
     quick.pool[s] = Math.min(MAX_DICE, (quick.pool[s] || 0) + 1);

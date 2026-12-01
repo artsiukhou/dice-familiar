@@ -331,3 +331,10 @@ details.howto > summary { cursor: pointer; font-weight: 600; }
 .flat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .flat-row label { margin: 0; }
 .flat-row input { width: 80px; }
+
+/* Example characters on the home screen: buttons that look like the character list. */
+.list > button.card-link { width: 100%; border: 0; border-radius: 0; background: transparent; font: inherit;
+  text-align: left; gap: 12px; align-items: center; justify-content: space-between; }
+.list > button.card-link > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.list > button.card-link .muted { font-weight: 400; }
+.examples { margin-top: 24px; }

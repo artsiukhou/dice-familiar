@@ -9,7 +9,19 @@ function homeView() {
           <span><b>${esc(c.name || 'Unnamed')}</b></span>
           <span class="muted">${statLine(c)} ›</span>
         </a>`).join('')}</div>`
-    : '<p class="muted">No characters yet. Tap + to create one and get a roll button for everything.</p>';
+    : '<p class="muted">No characters yet. Tap + to create your own, or try an example below.</p>';
+
+  // Example characters: shown up front for a new player, folded away once they have characters.
+  const samples = SAMPLES.map((s, i) => `
+    <button class="card-link" data-action="add-sample" data-index="${i}">
+      <span><b>${esc(s.name)}</b><span class="muted small">${esc(s.blurb)}</span></span><span class="muted">›</span>
+    </button>`).join('');
+  const examples = chars.length
+    ? `<details class="more examples"><summary>Add an example character</summary>
+        <div class="list">${samples}</div></details>`
+    : `<h2>Try an example</h2>
+      <p class="muted small">Ready-made characters with their weapons and spells. Tap one, then tap any roll.</p>
+      <div class="list">${samples}</div>`;
 
   return `
     <div class="title-row">
@@ -23,7 +35,8 @@ function homeView() {
       <h2>Characters</h2>
       <a class="button small add-btn" href="#/new" aria-label="New character" title="New character">+</a>
     </div>
-    ${list}`;
+    ${list}
+    ${examples}`;
 }
 
 function settingsView() {
